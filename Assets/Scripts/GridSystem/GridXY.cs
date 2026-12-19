@@ -170,6 +170,11 @@ public class GridXY : MonoBehaviour, IGrid
         return IsValidCoordinate(gridIndex) ? gridArray[gridIndex.X, gridIndex.Y] : default;
     }
 
+    public Node GetNode(int x, int y)
+    {
+        return IsValidCoordinate(new GridIndex(x, y, 0)) ? gridArray[x, y] : null;
+    }
+
     private bool IsValidCoordinate(GridIndex gridIndex)
     {
         return gridIndex.X >= 0 && gridIndex.Y >= 0 && gridIndex.X < width && gridIndex.Y < height;

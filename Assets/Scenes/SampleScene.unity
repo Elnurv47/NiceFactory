@@ -432,7 +432,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   width: 50
   height: 50
-  cellSize: 2
+  cellSize: 4
   origin: {x: -64, y: -64, z: 0}
   nodePrefab: {fileID: 1025625595354582376, guid: dd1df9c67ff28ae4093378ada53c16f0, type: 3}
   nodeContainer: {fileID: 382258426}
@@ -622,6 +622,24 @@ MonoBehaviour:
   roadPrefab: {fileID: 5699842349560896774, guid: 53699a88a709ffd4cabf721d29213dce, type: 3}
   previewPrefab: {fileID: 2260984875381894060, guid: ff3064920d7d9c34399f660a260d6a9e, type: 3}
   mouseButton: 1
+  eraseMouseButton: 0
+  roadSprites:
+  - {fileID: 984171027, guid: a4508e2cb298a71429a6ff84368c6afc, type: 3}
+  - {fileID: -953527320, guid: a4508e2cb298a71429a6ff84368c6afc, type: 3}
+  - {fileID: -2100662925, guid: a4508e2cb298a71429a6ff84368c6afc, type: 3}
+  - {fileID: 487722054, guid: a4508e2cb298a71429a6ff84368c6afc, type: 3}
+  - {fileID: 25360663, guid: a4508e2cb298a71429a6ff84368c6afc, type: 3}
+  - {fileID: 1134922655, guid: a4508e2cb298a71429a6ff84368c6afc, type: 3}
+  - {fileID: -940410589, guid: a4508e2cb298a71429a6ff84368c6afc, type: 3}
+  - {fileID: -1582113647, guid: a4508e2cb298a71429a6ff84368c6afc, type: 3}
+  - {fileID: 128364805, guid: a4508e2cb298a71429a6ff84368c6afc, type: 3}
+  - {fileID: -1377220454, guid: a4508e2cb298a71429a6ff84368c6afc, type: 3}
+  - {fileID: 140442630, guid: a4508e2cb298a71429a6ff84368c6afc, type: 3}
+  - {fileID: 1494735242, guid: a4508e2cb298a71429a6ff84368c6afc, type: 3}
+  - {fileID: -754710854, guid: a4508e2cb298a71429a6ff84368c6afc, type: 3}
+  - {fileID: 1949858383, guid: a4508e2cb298a71429a6ff84368c6afc, type: 3}
+  - {fileID: -820881304, guid: a4508e2cb298a71429a6ff84368c6afc, type: 3}
+  - {fileID: 1495452174, guid: a4508e2cb298a71429a6ff84368c6afc, type: 3}
 --- !u!1660057539 &9223372036854775807
 SceneRoots:
   m_ObjectHideFlags: 0
