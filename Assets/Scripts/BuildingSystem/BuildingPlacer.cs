@@ -5,12 +5,12 @@ public class BuildingPlacer : MonoBehaviour
 {
     [SerializeField] private GridXY grid;
     [SerializeField] private Camera mainCamera;
-    [SerializeField] private GameObject buildingPrefab;
-    [SerializeField] private KeyCode spawnKey = KeyCode.E;
+    [SerializeField] private GameObject resourceNodePrefab;
+    [SerializeField] private GameObject townPrefab;
     [SerializeField] private int footprintSize = 5;
+    [SerializeField] private int startingResourceAmount = 20;
 
-    private GameObject currentCarriedBuilding;
-    private bool isCarrying = false;
+    private GridIndex spawnAreaCenter;
 
     private void Awake()
     {
@@ -21,53 +21,28 @@ public class BuildingPlacer : MonoBehaviour
             mainCamera = Camera.main;
     }
 
-    private void Update()
+    private void Start()
     {
-        if (grid == null) return;
+        if (grid == null || mainCamera == null)
+            return;
 
-        if (Input.GetKeyDown(spawnKey) && !isCarrying)
-        {
-            SpawnBuildingAtMouse();
-        }
-
-        if (isCarrying && currentCarriedBuilding != null)
-        {
-            Vector3 mouseWorldPos = mainCamera.ScreenToWorldPoint(Input.mousePosition);
-            mouseWorldPos.z = 0f;
-
-            Node bottomLeftNode = grid.GetNode(mouseWorldPos);
-            if (bottomLeftNode != null)
-            {
-                currentCarriedBuilding.transform.position = CalculateBuildingOrigin(bottomLeftNode.GridIndex);
-            }
-
-            if (Input.GetMouseButtonDown(0))
-            {
-                if (bottomLeftNode != null && CanPlaceBuilding(bottomLeftNode.GridIndex))
-                {
-                    PlaceBuilding(bottomLeftNode, currentCarriedBuilding);
-                }
-            }
-        }
+        spawnAreaCenter = grid.GetGridIndex(mainCamera.transform.position);
+        SpawnRandomPrefab(resourceNodePrefab, RoadDestinationType.Resource);
+        SpawnBuildingAtMouse();
     }
 
     private void SpawnBuildingAtMouse()
     {
-        Vector3 mouseWorldPos = mainCamera.ScreenToWorldPoint(Input.mousePosition);
-        mouseWorldPos.z = 0f;
-
-        currentCarriedBuilding = Instantiate(buildingPrefab, mouseWorldPos, Quaternion.identity);
-        isCarrying = true;
+        SpawnRandomPrefab(townPrefab, RoadDestinationType.Town);
     }
 
-    private bool CanPlaceBuilding(GridIndex bottomLeftIndex)
+    private bool CanPlaceBuilding(GridIndex bottomLeftIndex, Vector2Int accessOffset)
     {
         List<GridIndex> footprint = GetFootprintIndices(bottomLeftIndex);
 
         foreach (GridIndex index in footprint)
         {
-            Vector3 worldPos = grid.GetNodeCenter(index);
-            Node node = grid.GetNode(worldPos);
+            Node node = grid.GetNode(index.X, index.Y);
 
             if (node == null || !node.IsAvailable)
             {
@@ -75,17 +50,22 @@ public class BuildingPlacer : MonoBehaviour
             }
         }
 
-        return true;
+        int accessX = bottomLeftIndex.X + accessOffset.x;
+        int accessY = bottomLeftIndex.Y + accessOffset.y;
+        if (IsInsideFootprint(accessOffset))
+            return false;
+
+        Node accessNode = grid.GetNode(accessX, accessY);
+        return accessNode != null && accessNode.CanBeAccessPoint;
     }
 
-    private void PlaceBuilding(Node bottomLeftNode, GameObject building)
+    private void PlaceBuilding(Node bottomLeftNode, GameObject building, Vector2Int accessOffset)
     {
         List<GridIndex> footprint = GetFootprintIndices(bottomLeftNode.GridIndex);
 
         foreach (GridIndex index in footprint)
         {
-            Vector3 worldPos = grid.GetNodeCenter(index);
-            Node node = grid.GetNode(worldPos);
+            Node node = grid.GetNode(index.X, index.Y);
             if (node != null)
             {
                 node.SetObject(building);
@@ -93,26 +73,65 @@ public class BuildingPlacer : MonoBehaviour
         }
 
         building.transform.position = CalculateBuildingOrigin(bottomLeftNode.GridIndex);
-        currentCarriedBuilding = null;
-        isCarrying = false;
+
+        RoadDestination destination = building.GetComponent<RoadDestination>();
+        if (destination == null)
+        {
+            destination = building.AddComponent<RoadDestination>();
+            destination.SetAccessOffset(accessOffset);
+        }
+
+        destination.Initialize(grid, bottomLeftNode.GridIndex);
+
+        DestinationInventory inventory = building.GetComponent<DestinationInventory>();
+        if (inventory == null)
+            inventory = building.AddComponent<DestinationInventory>();
+        inventory.Initialize(destination.DestinationType, startingResourceAmount);
     }
 
     public bool SpawnRandomBuilding()
     {
-        int maxX = grid.Width - footprintSize;
-        int maxY = grid.Height - footprintSize;
+        return SpawnRandomPrefab(townPrefab, RoadDestinationType.Town);
+    }
 
-        int randomX = Random.Range(0, maxX + 1);
-        int randomY = Random.Range(0, maxY + 1);
-        GridIndex bottomLeftIndex = new GridIndex(randomX, randomY, 0);
+    private bool SpawnRandomPrefab(GameObject prefab, RoadDestinationType destinationType)
+    {
+        if (grid == null || prefab == null || footprintSize <= 0)
+            return false;
 
-        if (CanPlaceBuilding(bottomLeftIndex))
+        RoadDestination prefabDestination = prefab.GetComponent<RoadDestination>();
+        Vector2Int accessOffset = prefabDestination != null
+            ? prefabDestination.AccessOffset
+            : new Vector2Int(footprintSize / 2, -1);
+
+        int areaRadius = 12;
+        int minX = Mathf.Max(0, spawnAreaCenter.X - areaRadius);
+        int minY = Mathf.Max(0, spawnAreaCenter.Y - areaRadius);
+        int maxX = Mathf.Min(grid.Width - 1, spawnAreaCenter.X + areaRadius) - footprintSize + 1;
+        int maxY = Mathf.Min(grid.Height - 1, spawnAreaCenter.Y + areaRadius) - footprintSize + 1;
+        int positionsWide = maxX - minX + 1;
+        int positionsHigh = maxY - minY + 1;
+        if (positionsWide <= 0 || positionsHigh <= 0)
+            return false;
+
+        int positionCount = positionsWide * positionsHigh;
+        int firstPosition = Random.Range(0, positionCount);
+        for (int offset = 0; offset < positionCount; offset++)
         {
-            Vector3 spawnPos = CalculateBuildingOrigin(bottomLeftIndex);
-            GameObject newBuilding = Instantiate(buildingPrefab, spawnPos, Quaternion.identity);
+            int position = (firstPosition + offset) % positionCount;
+            int x = minX + position % positionsWide;
+            int y = minY + position / positionsWide;
+            GridIndex bottomLeftIndex = new GridIndex(x, y, 0);
+            if (!CanPlaceBuilding(bottomLeftIndex, accessOffset))
+                continue;
 
-            Node bottomLeftNode = grid.GetNode(grid.GetNodeCenter(bottomLeftIndex));
-            PlaceBuilding(bottomLeftNode, newBuilding);
+            Node bottomLeftNode = grid.GetNode(x, y);
+            GameObject instance = Instantiate(prefab, CalculateBuildingOrigin(bottomLeftIndex), Quaternion.identity);
+            RoadDestination destination = instance.GetComponent<RoadDestination>();
+            if (destination == null)
+                destination = instance.AddComponent<RoadDestination>();
+            destination.SetDestinationType(destinationType);
+            PlaceBuilding(bottomLeftNode, instance, accessOffset);
             return true;
         }
 
@@ -139,5 +158,10 @@ public class BuildingPlacer : MonoBehaviour
         }
 
         return indices;
+    }
+
+    private bool IsInsideFootprint(Vector2Int offset)
+    {
+        return offset.x >= 0 && offset.x < footprintSize && offset.y >= 0 && offset.y < footprintSize;
     }
 }

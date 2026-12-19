@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.EventSystems;
 
 public class RoadBuilder : MonoBehaviour
 {
@@ -10,9 +11,12 @@ public class RoadBuilder : MonoBehaviour
     [SerializeField] private int mouseButton = 0;
     [SerializeField] private int eraseMouseButton = 1;
     [SerializeField] private Sprite[] roadSprites = new Sprite[16];
+    [SerializeField] private RoadRouteNetwork routeNetwork;
 
     private Node startNode;
     private bool erasingStroke;
+    private bool inputSuspended;
+    private bool resumeInputAfterMouseRelease;
     private Sprite defaultRoadSprite;
     private readonly List<Node> previewNodes = new List<Node>();
     private readonly HashSet<Node> previewNodeSet = new HashSet<Node>();
@@ -26,6 +30,12 @@ public class RoadBuilder : MonoBehaviour
     {
         if (mainCamera == null)
             mainCamera = Camera.main;
+
+        if (routeNetwork == null)
+            routeNetwork = GetComponent<RoadRouteNetwork>();
+        if (routeNetwork == null)
+            routeNetwork = gameObject.AddComponent<RoadRouteNetwork>();
+        routeNetwork.Initialize(grid);
 
         SpriteRenderer prefabRenderer = roadPrefab.GetComponent<SpriteRenderer>();
         defaultRoadSprite = prefabRenderer != null ? prefabRenderer.sprite : null;
@@ -49,6 +59,19 @@ public class RoadBuilder : MonoBehaviour
 
     private void Update()
     {
+        if (inputSuspended)
+        {
+            if (resumeInputAfterMouseRelease && !Input.GetMouseButton(mouseButton) && !Input.GetMouseButton(eraseMouseButton))
+            {
+                inputSuspended = false;
+                resumeInputAfterMouseRelease = false;
+            }
+
+            return;
+        }
+        if (EventSystem.current != null && EventSystem.current.IsPointerOverGameObject())
+            return;
+
         Vector3 mouseWorldPos = mainCamera.ScreenToWorldPoint(Input.mousePosition);
         mouseWorldPos.z = 0f;
         Node currentHoverNode = grid.GetNode(mouseWorldPos);
@@ -58,10 +81,11 @@ public class RoadBuilder : MonoBehaviour
 
         if (paintPressed || erasePressed)
         {
-            if (currentHoverNode != null)
+            startNode = null;
+            ClearPreview();
+            if (currentHoverNode != null && (erasePressed || currentHoverNode.IsRoad || currentHoverNode.AccessDestination != null))
             {
-                if (startNode == null)
-                    startNode = currentHoverNode;
+                startNode = currentHoverNode;
                 erasingStroke = erasePressed;
             }
         }
@@ -83,14 +107,32 @@ public class RoadBuilder : MonoBehaviour
             {
                 List<Node> roadPath = CalculateOrthogonalPath(startNode, currentHoverNode);
                 if (erasingStroke)
+                {
                     EraseRoad(roadPath);
-                else
+                }
+                else if (CanBuildRoadPath(roadPath))
+                {
                     BuildRoad(roadPath);
+                }
             }
 
             ClearPreview();
             startNode = null;
         }
+    }
+
+    public void SetInputSuspended(bool suspended)
+    {
+        if (suspended)
+        {
+            inputSuspended = true;
+            resumeInputAfterMouseRelease = false;
+            startNode = null;
+            ClearPreview();
+            return;
+        }
+
+        resumeInputAfterMouseRelease = true;
     }
 
     private List<Node> CalculateOrthogonalPath(Node start, Node end)
@@ -202,6 +244,20 @@ public class RoadBuilder : MonoBehaviour
         }
     }
 
+    private bool CanBuildRoadPath(List<Node> path)
+    {
+        foreach (Node node in path)
+        {
+            if (node == null)
+                return false;
+
+            if (!node.IsRoad && !node.IsAvailable && node.AccessDestination == null)
+                return false;
+        }
+
+        return path.Count > 0;
+    }
+
     private void EraseRoad(List<Node> path)
     {
         foreach (Node node in path)
@@ -213,6 +269,7 @@ public class RoadBuilder : MonoBehaviour
     private void SetRoad(Node node, bool isRoad)
     {
         if (node == null || node.IsRoad == isRoad) return;
+        if (isRoad && !node.IsAvailable && node.AccessDestination == null) return;
 
         node.SetRoadState(isRoad, node.RoadMask);
         node.SetObject(isRoad ? node.RoadVisual : null);
